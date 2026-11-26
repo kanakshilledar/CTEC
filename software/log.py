@@ -37,7 +37,7 @@ metadata = {
     "setpoint_c": setpoint_c,
     "ambient_temperature_c": ambient_c,
     "dut_load": dut_load,
-    "temperature_source": "Pico dummy_readings (simulated)",
+    "temperature_source": "Pico firmware DATA stream (PT1000/MAX31865, BME280, DS18B20)",
 }
 
 (run_dir / "metadata.json").write_text(
@@ -89,7 +89,10 @@ with serial.Serial(PORT, BAUD_RATE, timeout=1) as ser:
             writer = csv.writer(measurement_file)
             writer.writerow([
                 "timestamp_utc",
-                "temperature_c",
+                "pt1000_chamber_temperature_c",
+                "bme280_temperature_c",
+                "bme280_relative_humidity_percent",
+                "ds18b20_external_temperature_c",
                 "setpoint_c",
                 "raw_line",
             ])
@@ -111,18 +114,44 @@ with serial.Serial(PORT, BAUD_RATE, timeout=1) as ser:
                             event_file.flush()
                         continue
 
-                    # Current protocol is DATA:<temperature>,<humidity>; the host records temperature only.
+                    # Protocol: DATA:<PT1000 temp>,<BME280 temp>,<BME280 RH>,<DS18B20 temp>.
                     values = line[5:].split(",")
-                    temperature_c = float(values[0])
+                    if len(values) != 4:
+                        event_writer.writerow([
+                            now_utc(), "MALFORMED_DATA", line
+                        ])
+                        event_file.flush()
+                        continue
+
+                    sensor_values = [
+                        None if value == "NA" else float(value)
+                        for value in values
+                    ]
 
                     writer.writerow([
                         now_utc(),
-                        temperature_c,
+                        *sensor_values,
                         confirmed_setpoint,
                         line,
                     ])
                     measurement_file.flush()
-                    print(f"{temperature_c:.2f} °C")
+                    pt1000_text = (
+                        f"{sensor_values[0]:.2f} °C"
+                        if sensor_values[0] is not None else "NA"
+                    )
+                    bme280_text = (
+                        f"{sensor_values[1]:.2f} °C, {sensor_values[2]:.2f}% RH"
+                        if sensor_values[1] is not None and sensor_values[2] is not None
+                        else "NA"
+                    )
+                    ds18b20_text = (
+                        f"{sensor_values[3]:.2f} °C"
+                        if sensor_values[3] is not None else "NA"
+                    )
+                    print(
+                        f"PT1000: {pt1000_text} | BME280: {bme280_text} "
+                        f"| DS18B20: {ds18b20_text}"
+                    )
 
             except KeyboardInterrupt:
                 event_writer.writerow([now_utc(), "RUN_STOPPED", "Ctrl+C"])

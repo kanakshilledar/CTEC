@@ -38,10 +38,17 @@ pico_sdk_init()
 if (TARGET tinyusb_device)
     add_executable(dummy_communication
             dummy_communication.c
+            max31865.c
+            ds18b20.c
+            bme280.c
             )
 
     # pull in common dependencies
-    target_link_libraries(dummy_communication pico_stdlib)
+    target_link_libraries(dummy_communication
+            pico_stdlib
+            hardware_spi
+            hardware_i2c
+            )
 
     # enable usb output, disable uart output
     pico_enable_stdio_usb(dummy_communication 1)
